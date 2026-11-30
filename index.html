@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ReCiv RL — Live Training Telemetry</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --bg-2: #101520;
+    --card: #131926;
+    --card-hi: #182133;
+    --border: #232d42;
+    --border-hi: #334361;
+    --text: #e6ecf5;
+    --muted: #8b9bb4;
+    --dim: #5e6d85;
+    --gold: #e5b84b;
+    --gold-soft: rgba(229, 184, 75, 0.14);
+    --cyan: #38bdf8;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
+    --emerald: #34d399;
+    --emerald-soft: rgba(52, 211, 153, 0.14);
+    --coral: #fb7185;
+    --coral-soft: rgba(251, 113, 133, 0.15);
+    --violet: #a78bfa;
+    --amber: #f59e0b;
+    --sky: #60a5fa;
+    --radius: 12px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(1200px 600px at 15% -10%, rgba(56,189,248,0.07), transparent 60%),
+                radial-gradient(1000px 500px at 85% -10%, rgba(229,184,75,0.07), transparent 60%),
+                var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 16px 20px 44px; }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: rgba(19, 25, 38, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    position: sticky;
+    top: 10px;
+    z-index: 40;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: 6px;
+  }
+  .hex-logo {
+    width: 30px;
+    height: 30px;
+    flex: none;
+  }
+  .brand-title {
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    color: var(--text);
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: var(--gold);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-family: var(--font-mono);
+  }
+
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .ctrl-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  select, button {
+    background: var(--bg-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  select:hover, button:hover { border-color: var(--border-hi); background: var(--card-hi); }
+  select:focus, button:focus { outline: none; border-color: var(--cyan); }
+  button.active { border-color: var(--emerald); background: var(--emerald-soft); color: var(--emerald); }
+
+  .spacer { flex: 1; }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill strong { color: var(--text); font-weight: 600; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--dim);
+    display: inline-block;
+  }
+  .dot.live {
+    background: var(--emerald);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+    70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  }
+
+  /* Run banner & progress */
+  .banner {
+    margin-top: 14px;
+    padding: 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .banner-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    justify-content: space-between;
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-2);
+    color: var(--muted);
+  }
+  .badge.gold { border-color: rgba(229,184,75,0.35); background: var(--gold-soft); color: var(--gold); }
+  .badge.cyan { border-color: rgba(56,189,248,0.35); background: var(--cyan-soft); color: var(--cyan); }
+  .badge.ok { border-color: rgba(52,211,153,0.35); background: var(--emerald-soft); color: var(--emerald); }
+  .badge.warn { border-color: rgba(251,113,133,0.4); background: var(--coral-soft); color: var(--coral); }
+
+  .progress-wrap { display: flex; align-items: center; gap: 12px; }
+  .progress-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--cyan), var(--gold));
+    transition: width 0.4s ease;
+  }
+  .progress-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+  @media (max-width: 1280px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 720px)  { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .kpi-sub {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .delta-up { color: var(--emerald); }
+  .delta-dn { color: var(--coral); }
+  .delta-flat { color: var(--muted); }
+  .spark { width: 100%; height: 26px; margin-top: 2px; }
+
+  /* Panels */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .grid-12 {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  @media (max-width: 1080px) {
+    .grid-2, .grid-12 { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .panel-title {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .tabs { display: flex; gap: 4px; }
+  .tab {
+    padding: 3px 8px;
+    font-size: 11px;
+    border-radius: 6px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .tab.active {
+    background: var(--cyan-soft);
+    border-color: rgba(56,189,248,0.45);
+    color: var(--cyan);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .legend-item.off { opacity: 0.35; text-decoration: line-through; }
+  .swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+  .swatch.box { height: 9px; width: 9px; border-radius: 2px; }
+  .swatch.dash { background: none !important; border-top: 2px dashed currentColor; height: 0; }
+
+  .chart-box {
+    position: relative;
+    width: 100%;
+    height: 235px;
+  }
+  .chart-box.tall { height: 270px; }
+  .chart-box svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .axis-line { stroke: var(--border); stroke-width: 1; }
+  .grid-line { stroke: rgba(139, 155, 180, 0.11); stroke-width: 1; stroke-dasharray: 2 3; }
+  .ref-line { stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.75; }
+  .axis-txt { fill: var(--dim); font-family: var(--font-mono); font-size: 10px; }
+
+  /* Floating tooltip */
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 90;
+    background: rgba(11, 14, 20, 0.96);
+    border: 1px solid var(--border-hi);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    max-width: 300px;
+    display: none;
+  }
+  .tt-title { color: var(--gold); font-weight: 600; margin-bottom: 4px; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+  .tt-row { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+  .tt-k { color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+  .tt-v { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* Phase Heatmap & Cards */
+  .phase-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 720px) { .phase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .phase-card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .phase-card.micro { border-left: 3px solid var(--coral); }
+  .phase-card.macro { border-left: 3px solid var(--cyan); }
+  .phase-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .phase-name { font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phase-val { font-family: var(--font-mono); font-size: 11px; color: var(--gold); }
+  .phase-cnt { font-family: var(--font-mono); font-size: 10px; color: var(--dim); }
+
+  /* Heatmap */
+  .heatmap-wrap { overflow-x: auto; }
+  .hm-table { border-collapse: separate; border-spacing: 2px; width: 100%; font-family: var(--font-mono); font-size: 10px; }
+  .hm-table th { color: var(--muted); font-weight: 500; text-align: left; padding: 2px 6px 2px 0; white-space: nowrap; }
+  .hm-cell {
+    height: 15px;
+    min-width: 10px;
+    border-radius: 2px;
+    transition: transform 0.1s;
+    cursor: crosshair;
+  }
+  .hm-cell:hover { outline: 1px solid #fff; transform: scale(1.15); }
+
+  /* Victory bar */
+  .vic-bar {
+    height: 14px;
+    border-radius: 7px;
+    overflow: hidden;
+    display: flex;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+  }
+  .vic-seg { height: 100%; transition: width 0.3s; }
+  .vic-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+  /* Lists & Tables */
+  .list-scroll { max-height: 255px; overflow-y: auto; }
+  .item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .item-row:last-child { margin-bottom: 0; }
+  .btn-sm {
+    padding: 4px 8px;
+    font-size: 11px;
+    border-radius: 6px;
+    background: var(--gold-soft);
+    border: 1px solid rgba(229,184,75,0.4);
+    color: var(--gold);
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-sm:hover { background: rgba(229,184,75,0.24); }
+
+  .data-table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table.data {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  table.data th {
+    position: sticky;
+    top: 0;
+    background: var(--bg-2);
+    color: var(--muted);
+    text-align: right;
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data td {
+    padding: 6px 8px;
+    text-align: right;
+    border-bottom: 1px solid rgba(35,45,66,0.55);
+    white-space: nowrap;
+  }
+  table.data tr:hover td { background: rgba(56,189,248,0.06); }
+  table.data tr.kl-stop td { background: rgba(251,113,133,0.08); }
+  table.data tr.has-eval td { background: rgba(229,184,75,0.08); }
+
+  .empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 120px;
+    color: var(--dim);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    text-align: center;
+    padding: 12px;
+  }
+
+  /* Replay Modal */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 11, 0.82);
+    backdrop-filter: blur(5px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: min(1400px, 96vw);
+    height: 90vh;
+    background: var(--card);
+    border: 1px solid var(--border-hi);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-2);
+    gap: 10px;
+  }
+  .modal iframe {
+    flex: 1;
+    width: 100%;
+    border: 0;
+    background: #0b0e14;
+  }
+</style>
+<script>window.RECIV_STATIC = true; window.RECIV_STATIC_META = {"published_at": "2026-11-30 21:00 UTC", "num_runs": 17, "num_replays": 30};</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="hex-logo" viewBox="0 0 36 36" fill="none">
+        <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" fill="rgba(229,184,75,0.14)" stroke="#e5b84b" stroke-width="2"/>
+        <polygon points="18,9 26,13.5 26,22.5 18,27 10,22.5 10,13.5" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1.5"/>
+        <circle cx="18" cy="18" r="2.6" fill="#e5b84b"/>
+      </svg>
+      <div>
+        <div class="brand-title">RECIV RL</div>
+        <div class="brand-sub">Training Telemetry</div>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">Run</span>
+      <select id="runSelect"></select>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">Compare</span>
+      <select id="compareSelect"><option value="">None</option></select>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div id="gpuPill" class="pill" style="display:none"></div>
+    <div id="statusPill" class="pill"><span class="dot" id="liveDot"></span><span id="statusText">Loading...</span></div>
+    <button id="autoBtn" class="active" title="Toggle 5s auto-refresh">Auto 5s</button>
+    <button id="refreshBtn" title="Refresh now">Refresh</button>
+  </header>
+
+  <section class="banner" id="runBanner">
+    <div class="banner-row">
+      <div class="badges" id="configBadges"></div>
+      <div class="progress-meta" id="etaMeta"></div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+      <div class="progress-meta" id="progressText">0 / 0 updates</div>
+    </div>
+  </section>
+
+  <section class="kpi-grid" id="kpiGrid"></section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">PPO Stability &amp; Trust Region</div>
+          <div class="panel-sub">Approx KL vs 0.05 early-stop line, clip fraction, and policy loss</div>
+        </div>
+        <div class="tabs" id="ppoTabs">
+          <button class="tab active" data-mode="kl">KL &amp; Clip</button>
+          <button class="tab" data-mode="pg">PG &amp; BC-KL</button>
+        </div>
+      </div>
+      <div class="legend" id="ppoLegend"></div>
+      <div class="chart-box" id="ppoChart"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Critic &amp; PopArt Value Head</div>
+          <div class="panel-sub">Explained variance, value loss, and adaptive PopArt target scale</div>
+        </div>
+        <div class="tabs" id="criticTabs">
+          <button class="tab active" data-mode="ev">EV &amp; VF Loss</button>
+          <button class="tab" data-mode="popart">PopArt μ ± σ</button>
+        </div>
+      </div>
+      <div class="legend" id="criticLegend"></div>
+      <div class="chart-box" id="criticChart"></div>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Eval vs Prince BaselineAi</div>
+          <div class="panel-sub">Fair-seat benchmark win rate, score ratio, rank, and cities</div>
+        </div>
+        <div class="tabs" id="evalTabs">
+          <button class="tab active" data-mode="eval">Benchmark Eval</button>
+          <button class="tab" data-mode="league">In-League vs Base</button>
+        </div>
+      </div>
+      <div class="legend" id="evalLegend"></div>
+      <div class="chart-box" id="evalChart"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Self-Play Episodes &amp; Victory Mix</div>
+          <div class="panel-sub">Completed games, turn horizon, scores, cities, and victory types</div>
+        </div>
+        <div class="panel-sub" id="epSummaryTag"></div>
+      </div>
+      <div class="legend" id="epLegend"></div>
+      <div class="chart-box" id="epChart"></div>
+      <div id="vicBreakdown"></div>
+    </div>
+  </section>
+
+  <section class="grid-12">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Civ VI 16-Phase Exploration Matrix</div>
+          <div class="panel-sub">Per-phase policy entropy across Macro Strategy vs Micro Tactics</div>
+        </div>
+        <div class="tabs" id="phaseTabs">
+          <button class="tab active" data-mode="heatmap">Heatmap</button>
+          <button class="tab" data-mode="cards">Sparklines</button>
+        </div>
+      </div>
+      <div id="phaseView"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Decision Phase Share &amp; Entropy</div>
+          <div class="panel-sub">Stacked transition mix (Macro vs Micro) &amp; overall entropy / LR</div>
+        </div>
+        <div class="tabs" id="mixTabs">
+          <button class="tab active" data-mode="mix">Phase Share</button>
+          <button class="tab" data-mode="ent">Entropy &amp; LR</button>
+        </div>
+      </div>
+      <div class="legend" id="mixLegend"></div>
+      <div class="chart-box tall" id="mixChart"></div>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Throughput &amp; CPU/GPU Balance</div>
+          <div class="panel-sub">Rollout seconds (Rust sim + infer) vs Opt seconds (GPU PPO) &amp; net steps/s</div>
+        </div>
+        <div class="panel-sub" id="balanceTag"></div>
+      </div>
+      <div class="legend" id="perfLegend"></div>
+      <div class="chart-box" id="perfChart"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Replays &amp; Checkpoints</div>
+          <div class="panel-sub">Watch interactive Civ VI HTML replays or inspect saved snapshots</div>
+        </div>
+        <div class="tabs" id="artTabs">
+          <button class="tab active" data-mode="replays">Replays</button>
+          <button class="tab" data-mode="ckpts">Checkpoints</button>
+          <button class="tab" data-mode="cfg">Hyperparams</button>
+        </div>
+      </div>
+      <div class="list-scroll" id="artList"></div>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:14px">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">Update Telemetry Log</div>
+        <div class="panel-sub">Newest first · highlighted rows mark evals (gold) and KL early stops (coral)</div>
+      </div>
+      <div class="panel-sub" id="tableCount"></div>
+    </div>
+    <div class="data-table-wrap">
+      <table class="data" id="updatesTable">
+        <thead>
+          <tr>
+            <th>Upd</th><th>Transitions</th><th>SPS</th><th>Roll</th><th>Opt</th>
+            <th>LR</th><th>PG</th><th>VF</th><th>EV</th><th>PopArt σ</th>
+            <th>Ent</th><th>KL</th><th>Clip</th><th>Eps</th><th>Turns</th><th>Cities</th><th>Eval / Notes</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<div class="modal-bg" id="replayModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="panel-title" id="modalTitle">Replay Viewer</div>
+      <div style="display:flex; gap:8px; align-items:center">
+        <a id="modalOpenTab" class="btn-sm" target="_blank" rel="noopener">Open in New Tab</a>
+        <button id="modalClose">Close (Esc)</button>
+      </div>
+    </div>
+    <iframe id="modalFrame" src="about:blank" sandbox="allow-scripts"></iframe>
+  </div>
+</div>
+
+<script>
+const PHASES_MACRO = [
+  "Research", "Civic", "Pantheon", "Commemoration", "Government",
+  "Policy", "Governor", "Envoy", "GreatPerson", "Congress",
+  "CityProduction", "CityPurchase", "TilePlacement", "Diplomacy"
+];
+const PHASES_MICRO = ["DistrictAttack", "UnitAction"];
+const ALL_PHASES = [...PHASES_MACRO, ...PHASES_MICRO];
+
+const PHASE_SHARE_GROUPS = [
+  { key: "UnitAction", label: "UnitAction", color: "#fb7185" },
+  { key: "DistrictAttack", label: "DistrictAtk", color: "#f97316" },
+  { key: "CityProduction", label: "CityProd", color: "#38bdf8" },
+  { key: "Policy", label: "Policy", color: "#a78bfa" },
+  { key: "Diplomacy", label: "Diplomacy", color: "#e5b84b" },
+  { key: "ResearchCivic", label: "Tech+Civic", color: "#34d399" },
+  { key: "OtherMacro", label: "OtherMacro", color: "#64748b" },
+];
+
+const VIC_COLORS = {
+  ELIMINATION: "#fb7185",
+  VICTORY_SCORE: "#e5b84b",
+  TURN_LIMIT_SCORE: "#f59e0b",
+  VICTORY_RELIGIOUS: "#a78bfa",
+  VICTORY_SCIENCE: "#38bdf8",
+  VICTORY_CULTURE: "#ec4899",
+  VICTORY_DOMINATION: "#ef4444",
+  VICTORY_DIPLOMATIC: "#34d399",
+  NONE: "#64748b",
+};
+
+const state = {
+  runs: [],
+  runName: null,
+  compareName: "",
+  runData: null,
+  compareData: null,
+  gpu: null,
+  autoRefresh: true,
+  tabs: { ppo: "kl", critic: "ev", eval: "eval", phase: "heatmap", mix: "mix", art: "replays" },
+  hiddenSeries: {},
+};
+
+const $ = (id) => document.getElementById(id);
+const escHtml = (s) => String(s ?? "")
+  .replace(/&/g, "&amp;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;")
+  .replace(/'/g, "&#39;");
+const fmtNum = (v, d = 2) => (v == null || !isFinite(v) ? "—" : Number(v).toFixed(d));
+const fmtInt = (v) => (v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString());
+const fmtK = (v) => {
+  if (v == null || !isFinite(v)) return "—";
+  if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(2) + "M";
+  if (Math.abs(v) >= 1e3) return (v / 1e3).toFixed(1) + "k";
+  return String(Math.round(v));
+};
+const fmtAgo = (ts) => {
+  if (!ts) return "—";
+  const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s ago`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
+};
+const fmtDur = (sec) => {
+  if (!isFinite(sec) || sec <= 0) return "—";
+  const m = Math.round(sec / 60);
+  if (m < 60) return `~${m}m`;
+  return `~${Math.floor(m / 60)}h ${m % 60}m`;
+};
+
+const tooltip = $("tooltip");
+function showTooltip(ev, title, rows) {
+  tooltip.innerHTML = `<div class="tt-title">${escHtml(title)}</div>` + rows.map(
+    ([k, v, c]) => `<div class="tt-row"><span class="tt-k">${c ? `<span class="swatch box" style="background:${escHtml(c)}"></span>` : ""}${escHtml(k)}</span><span class="tt-v">${escHtml(v)}</span></div>`
+  ).join("");
+  tooltip.style.display = "block";
+  moveTooltip(ev);
+}
+function moveTooltip(ev) {
+  const pad = 14;
+  const w = tooltip.offsetWidth || 220;
+  const h = tooltip.offsetHeight || 120;
+  let x = ev.clientX + pad;
+  let y = ev.clientY + pad;
+  if (x + w > window.innerWidth - 10) x = ev.clientX - w - pad;
+  if (y + h > window.innerHeight - 10) y = ev.clientY - h - pad;
+  tooltip.style.left = Math.max(8, x) + "px";
+  tooltip.style.top = Math.max(8, y) + "px";
+}
+function hideTooltip() { tooltip.style.display = "none"; }
+
+function sparkSvg(vals, color) {
+  const clean = vals.filter((v) => v != null && isFinite(v));
+  if (clean.length < 2) return "";
+  const min = Math.min(...clean), max = Math.max(...clean);
+  const span = max - min || 1;
+  const pts = clean.map((v, i) => {
+    const x = (i / (clean.length - 1)) * 100;
+    const y = 24 - ((v - min) / span) * 20;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `<svg class="spark" viewBox="0 0 100 26" preserveAspectRatio="none">
+    <polyline fill="none" stroke="${color}" stroke-width="1.6" points="${pts}" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+// Generic multi-series interactive SVG line chart (supports optional right Y-axis, compare overlay, bands, ref lines, markers)
+function renderLineChart(containerId, legendId, opts) {
+  const box = $(containerId);
+  const leg = legendId ? $(legendId) : null;
+  const series = opts.series || [];
+  const xLabels = opts.xLabels || [];
+  const n = xLabels.length;
+
+  if (leg) {
+    leg.innerHTML = series.map((s) => {
+      const key = `${containerId}:${s.id}`;
+      const off = !!state.hiddenSeries[key];
+      return `<span class="legend-item ${off ? "off" : ""}" data-skey="${escHtml(key)}">
+        <span class="swatch ${s.dashed ? "dash" : ""}" style="${s.dashed ? `color:${escHtml(s.color)}` : `background:${escHtml(s.color)}`}"></span>
+        ${escHtml(s.label)}
+      </span>`;
+    }).join("");
+    leg.querySelectorAll(".legend-item").forEach((el) => {
+      el.onclick = () => {
+        const k = el.dataset.skey;
+        state.hiddenSeries[k] = !state.hiddenSeries[k];
+        renderAllCharts();
+      };
+    });
+  }
+
+  if (n === 0) {
+    box.innerHTML = `<div class="empty">${escHtml(opts.emptyText || "No data points yet")}</div>`;
+    return;
+  }
+
+  const active = series.filter((s) => !state.hiddenSeries[`${containerId}:${s.id}`]);
+  const W = Math.max(320, box.clientWidth || 560);
+  const H = box.clientHeight || 235;
+  const hasRight = active.some((s) => s.axis === "right");
+  const M = { l: 48, r: hasRight ? 48 : 16, t: 12, b: 26 };
+  const iw = W - M.l - M.r;
+  const ih = H - M.t - M.b;
+
+  const getDomain = (axis) => {
+    const vals = [];
+    active.filter((s) => (s.axis || "left") === axis).forEach((s) => {
+      (s.values || []).forEach((v) => { if (v != null && isFinite(v)) vals.push(v); });
+      if (s.bandLow) s.bandLow.forEach((v) => { if (v != null && isFinite(v)) vals.push(v); });
+      if (s.bandHigh) s.bandHigh.forEach((v) => { if (v != null && isFinite(v)) vals.push(v); });
+    });
+    (opts.refLines || []).forEach((r) => {
+      if ((r.axis || "left") === axis && r.includeInDomain) vals.push(r.value);
+    });
+    if (!vals.length) return [0, 1];
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (axis === "left" && opts.yMin != null) lo = Math.min(lo, opts.yMin);
+    if (axis === "left" && opts.yMax != null) hi = Math.max(hi, opts.yMax);
+    if (axis === "right" && opts.y2Min != null) lo = Math.min(lo, opts.y2Min);
+    if (axis === "right" && opts.y2Max != null) hi = Math.max(hi, opts.y2Max);
+    if (hi - lo < 1e-9) { lo -= 0.5; hi += 0.5; }
+    const pad = (hi - lo) * 0.08;
+    const pinnedLo = axis === "left" ? opts.yMin : opts.y2Min;
+    const pinnedHi = axis === "left" ? opts.yMax : opts.y2Max;
+    if (!(pinnedLo != null && lo <= pinnedLo)) lo -= pad;
+    if (!(pinnedHi != null && hi >= pinnedHi)) hi += pad;
+    return [lo, hi];
+  };
+
+  const [yMinL, yMaxL] = getDomain("left");
+  const [yMinR, yMaxR] = hasRight ? getDomain("right") : [0, 1];
+  const xPos = (i) => M.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const yPosL = (v) => M.t + ih - ((v - yMinL) / (yMaxL - yMinL)) * ih;
+  const yPosR = (v) => M.t + ih - ((v - yMinR) / (yMaxR - yMinR)) * ih;
+  const yPos = (s, v) => (s.axis === "right" ? yPosR(v) : yPosL(v));
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  // Grid & Left Y ticks
+  const ticks = 4;
+  for (let t = 0; t <= ticks; t++) {
+    const f = t / ticks;
+    const y = M.t + ih - f * ih;
+    const vL = yMinL + f * (yMaxL - yMinL);
+    svg += `<line class="grid-line" x1="${M.l}" x2="${M.l + iw}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+    svg += `<text class="axis-txt" x="${M.l - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${(opts.yFmt || ((x) => fmtNum(x, 2)))(vL)}</text>`;
+    if (hasRight) {
+      const vR = yMinR + f * (yMaxR - yMinR);
+      svg += `<text class="axis-txt" x="${M.l + iw + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start">${(opts.y2Fmt || ((x) => fmtNum(x, 2)))(vR)}</text>`;
+    }
+  }
+  // X ticks
+  const xTickCount = Math.min(n, 7);
+  const usedIdx = new Set();
+  for (let k = 0; k < xTickCount; k++) {
+    const idx = xTickCount === 1 ? 0 : Math.round((k / (xTickCount - 1)) * (n - 1));
+    if (usedIdx.has(idx)) continue;
+    usedIdx.add(idx);
+    const x = xPos(idx);
+    svg += `<text class="axis-txt" x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${escHtml(xLabels[idx])}</text>`;
+  }
+  svg += `<line class="axis-line" x1="${M.l}" x2="${M.l + iw}" y1="${M.t + ih}" y2="${M.t + ih}"/>`;
+
+  // Vertical dividers (e.g. resume seam)
+  (opts.vLines || []).forEach((vl) => {
+    const x = xPos(vl.idx);
+    svg += `<line class="ref-line" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${M.t}" y2="${M.t + ih}" stroke="${escHtml(vl.color || "#64748b")}"/>`;
+    if (vl.label) svg += `<text class="axis-txt" x="${(x + 4).toFixed(1)}" y="${M.t + 10}" fill="${escHtml(vl.color || "#64748b")}">${escHtml(vl.label)}</text>`;
+  });
+
+  // Reference lines
+  (opts.refLines || []).forEach((r) => {
+    const y = (r.axis === "right" ? yPosR : yPosL)(r.value);
+    if (y >= M.t - 2 && y <= M.t + ih + 2) {
+      svg += `<line class="ref-line" x1="${M.l}" x2="${M.l + iw}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${escHtml(r.color)}"/>`;
+      if (r.label) svg += `<text class="axis-txt" x="${M.l + iw - 4}" y="${(y - 4).toFixed(1)}" text-anchor="end" fill="${escHtml(r.color)}">${escHtml(r.label)}</text>`;
+    }
+  });
+
+  // Shaded bands
+  active.forEach((s) => {
+    if (!s.bandLow || !s.bandHigh) return;
+    const upper = [], lower = [];
+    for (let i = 0; i < n; i++) {
+      const lo = s.bandLow[i], hi = s.bandHigh[i];
+      if (lo != null && hi != null && isFinite(lo) && isFinite(hi)) {
+        const x = xPos(i).toFixed(1);
+        upper.push(`${x},${yPos(s, hi).toFixed(1)}`);
+        lower.unshift(`${x},${yPos(s, lo).toFixed(1)}`);
+      }
+    }
+    if (upper.length >= 2) {
+      svg += `<polygon points="${upper.concat(lower).join(" ")}" fill="${s.bandColor || s.color}" opacity="0.16"/>`;
+    }
+  });
+
+  // Lines & points
+  active.forEach((s) => {
+    let seg = [];
+    const flush = () => {
+      if (seg.length >= 2) {
+        svg += `<path d="M ${seg.join(" L ")}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" ${s.dashed ? 'stroke-dasharray="5 4"' : ""} stroke-linecap="round" stroke-linejoin="round" opacity="${s.opacity ?? 1}"/>`;
+      } else if (seg.length === 1) {
+        const [cx, cy] = seg[0].split(",");
+        svg += `<circle cx="${cx}" cy="${cy}" r="3.5" fill="${s.color}"/>`;
+      }
+      seg = [];
+    };
+    for (let i = 0; i < n; i++) {
+      const v = s.values[i];
+      if (v != null && isFinite(v)) {
+        seg.push(`${xPos(i).toFixed(1)},${yPos(s, v).toFixed(1)}`);
+      } else {
+        flush();
+      }
+    }
+    flush();
+
+    if (s.dots || n <= 16) {
+      for (let i = 0; i < n; i++) {
+        const v = s.values[i];
+        if (v != null && isFinite(v)) {
+          svg += `<circle cx="${xPos(i).toFixed(1)}" cy="${yPos(s, v).toFixed(1)}" r="${s.dotR || 2.8}" fill="${s.color}" stroke="#0b0e14" stroke-width="1"/>`;
+        }
+      }
+    }
+    if (s.alertMask) {
+      for (let i = 0; i < n; i++) {
+        const v = s.values[i];
+        if (s.alertMask[i] && v != null && isFinite(v)) {
+          svg += `<circle cx="${xPos(i).toFixed(1)}" cy="${yPos(s, v).toFixed(1)}" r="5" fill="none" stroke="#fb7185" stroke-width="1.8"/>`;
+        }
+      }
+    }
+  });
+
+  svg += `<line class="crosshair" id="${containerId}_ch" x1="0" x2="0" y1="${M.t}" y2="${M.t + ih}" stroke="rgba(229,184,75,0.65)" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>`;
+  svg += `<rect x="${M.l}" y="${M.t}" width="${iw}" height="${ih}" fill="transparent" id="${containerId}_hit" style="cursor:crosshair"/>`;
+  svg += `</svg>`;
+  box.innerHTML = svg;
+
+  const hit = $(`${containerId}_hit`);
+  const ch = $(`${containerId}_ch`);
+  if (hit) {
+    hit.onmousemove = (ev) => {
+      const rect = hit.getBoundingClientRect();
+      const rel = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+      const idx = n === 1 ? 0 : Math.round(rel * (n - 1));
+      const cx = xPos(idx);
+      ch.setAttribute("x1", cx.toFixed(1));
+      ch.setAttribute("x2", cx.toFixed(1));
+      ch.style.display = "block";
+      const rows = [];
+      active.forEach((s) => {
+        const v = s.values[idx];
+        if (v != null && isFinite(v)) {
+          rows.push([s.label, (s.fmt || ((x) => fmtNum(x, 3)))(v), s.color]);
+        }
+      });
+      if (opts.extraTooltip) {
+        opts.extraTooltip(idx).forEach((r) => rows.push(r));
+      }
+      showTooltip(ev, opts.tooltipTitle ? opts.tooltipTitle(idx) : xLabels[idx], rows);
+    };
+    hit.onmouseleave = () => {
+      ch.style.display = "none";
+      hideTooltip();
+    };
+  }
+}
+
+function renderStackedArea(containerId, legendId, xLabels, groups, rowsData) {
+  const box = $(containerId);
+  const leg = $(legendId);
+  leg.innerHTML = groups.map((g) => `<span class="legend-item"><span class="swatch box" style="background:${g.color}"></span>${g.label}</span>`).join("");
+  const n = xLabels.length;
+  if (!n) { box.innerHTML = `<div class="empty">No phase data yet</div>`; return; }
+
+  const W = Math.max(320, box.clientWidth || 500);
+  const H = box.clientHeight || 270;
+  const M = { l: 42, r: 14, t: 10, b: 26 };
+  const iw = W - M.l - M.r;
+  const ih = H - M.t - M.b;
+  const xPos = (i) => M.l + (n === 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const yPos = (p) => M.t + ih - p * ih;
+
+  // Compute cumulative proportions
+  const cum = Array.from({ length: groups.length + 1 }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    const row = rowsData[i];
+    const total = Math.max(1, groups.reduce((acc, g) => acc + (row[g.key] || 0), 0));
+    let acc = 0;
+    groups.forEach((g, gi) => {
+      acc += (row[g.key] || 0) / total;
+      cum[gi + 1][i] = Math.min(1, acc);
+    });
+  }
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  for (let t = 0; t <= 4; t++) {
+    const f = t / 4;
+    const y = yPos(f);
+    svg += `<line class="grid-line" x1="${M.l}" x2="${M.l + iw}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+    svg += `<text class="axis-txt" x="${M.l - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${Math.round(f * 100)}%</text>`;
+  }
+
+  groups.forEach((g, gi) => {
+    if (n === 1) {
+      const yTop = yPos(cum[gi + 1][0]), yBot = yPos(cum[gi][0]);
+      svg += `<rect x="${M.l + iw * 0.2}" y="${yTop.toFixed(1)}" width="${iw * 0.6}" height="${Math.max(1, yBot - yTop).toFixed(1)}" fill="${g.color}" opacity="0.82"/>`;
+      return;
+    }
+    const topPts = [], botPts = [];
+    for (let i = 0; i < n; i++) {
+      topPts.push(`${xPos(i).toFixed(1)},${yPos(cum[gi + 1][i]).toFixed(1)}`);
+      botPts.unshift(`${xPos(i).toFixed(1)},${yPos(cum[gi][i]).toFixed(1)}`);
+    }
+    svg += `<polygon points="${topPts.concat(botPts).join(" ")}" fill="${g.color}" opacity="0.82"/>`;
+  });
+
+  const xTickCount = Math.min(n, 7);
+  const usedIdx = new Set();
+  for (let k = 0; k < xTickCount; k++) {
+    const idx = xTickCount === 1 ? 0 : Math.round((k / (xTickCount - 1)) * (n - 1));
+    if (usedIdx.has(idx)) continue;
+    usedIdx.add(idx);
+    svg += `<text class="axis-txt" x="${xPos(idx).toFixed(1)}" y="${H - 6}" text-anchor="middle">${xLabels[idx]}</text>`;
+  }
+  svg += `<line class="crosshair" id="${containerId}_ch" x1="0" x2="0" y1="${M.t}" y2="${M.t + ih}" stroke="#fff" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>`;
+  svg += `<rect x="${M.l}" y="${M.t}" width="${iw}" height="${ih}" fill="transparent" id="${containerId}_hit" style="cursor:crosshair"/>`;
+  svg += `</svg>`;
+  box.innerHTML = svg;
+
+  const hit = $(`${containerId}_hit`);
+  const ch = $(`${containerId}_ch`);
+  hit.onmousemove = (ev) => {
+    const rect = hit.getBoundingClientRect();
+    const rel = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+    const idx = n === 1 ? 0 : Math.round(rel * (n - 1));
+    const cx = xPos(idx);
+    ch.setAttribute("x1", cx.toFixed(1));
+    ch.setAttribute("x2", cx.toFixed(1));
+    ch.style.display = "block";
+    const row = rowsData[idx];
+    const total = Math.max(1, groups.reduce((acc, g) => acc + (row[g.key] || 0), 0));
+    const rows = groups.map((g) => {
+      const cnt = row[g.key] || 0;
+      return [g.label, `${((cnt / total) * 100).toFixed(1)}% (${fmtInt(cnt)})`, g.color];
+    });
+    showTooltip(ev, `Decision Mix · ${xLabels[idx]}`, rows);
+  };
+  hit.onmouseleave = () => { ch.style.display = "none"; hideTooltip(); };
+}
+
+function renderPerfBars(records) {
+  const box = $("perfChart");
+  const leg = $("perfLegend");
+  leg.innerHTML = `
+    <span class="legend-item"><span class="swatch box" style="background:#38bdf8"></span>Rollout (s)</span>
+    <span class="legend-item"><span class="swatch box" style="background:#e5b84b"></span>PPO Opt (s)</span>
+    <span class="legend-item"><span class="swatch" style="background:#34d399"></span>Net Steps/s</span>
+  `;
+  const n = records.length;
+  if (!n) { box.innerHTML = `<div class="empty">No timing data yet</div>`; return; }
+
+  const totalRoll = records.reduce((a, r) => a + (r.rollout_s || 0), 0);
+  const totalOpt = records.reduce((a, r) => a + (r.opt_s || 0), 0);
+  const tot = Math.max(1e-6, totalRoll + totalOpt);
+  $("balanceTag").textContent = `Rollout ${((totalRoll / tot) * 100).toFixed(0)}% · GPU Opt ${((totalOpt / tot) * 100).toFixed(0)}%`;
+
+  const W = Math.max(320, box.clientWidth || 560);
+  const H = box.clientHeight || 235;
+  const M = { l: 46, r: 46, t: 12, b: 26 };
+  const iw = W - M.l - M.r;
+  const ih = H - M.t - M.b;
+
+  const maxSec = Math.max(10, ...records.map((r) => (r.rollout_s || 0) + (r.opt_s || 0))) * 1.1;
+  const maxSps = Math.max(10, ...records.map((r) => r.sps || 0)) * 1.15;
+  const barSlot = iw / n;
+  const barW = Math.max(2, Math.min(24, barSlot * 0.68));
+  const xC = (i) => M.l + (i + 0.5) * barSlot;
+  const ySec = (v) => M.t + ih - (v / maxSec) * ih;
+  const ySps = (v) => M.t + ih - (v / maxSps) * ih;
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  for (let t = 0; t <= 4; t++) {
+    const f = t / 4;
+    const y = M.t + ih - f * ih;
+    svg += `<line class="grid-line" x1="${M.l}" x2="${M.l + iw}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+    svg += `<text class="axis-txt" x="${M.l - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${Math.round(f * maxSec)}s</text>`;
+    svg += `<text class="axis-txt" x="${M.l + iw + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start">${Math.round(f * maxSps)}/s</text>`;
+  }
+
+  const spsPts = [];
+  records.forEach((r, i) => {
+    const x = xC(i) - barW / 2;
+    const rs = r.rollout_s || 0;
+    const os = r.opt_s || 0;
+    const yR = ySec(rs);
+    const yAll = ySec(rs + os);
+    svg += `<rect x="${x.toFixed(1)}" y="${yR.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0.5, M.t + ih - yR).toFixed(1)}" fill="#38bdf8" opacity="0.72" rx="1"/>`;
+    svg += `<rect x="${x.toFixed(1)}" y="${yAll.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0.5, yR - yAll).toFixed(1)}" fill="#e5b84b" opacity="0.82" rx="1"/>`;
+    spsPts.push(`${xC(i).toFixed(1)},${ySps(r.sps || 0).toFixed(1)}`);
+  });
+  if (spsPts.length >= 2) {
+    svg += `<path d="M ${spsPts.join(" L ")}" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  const xTickCount = Math.min(n, 7);
+  const used = new Set();
+  for (let k = 0; k < xTickCount; k++) {
+    const idx = xTickCount === 1 ? 0 : Math.round((k / (xTickCount - 1)) * (n - 1));
+    if (used.has(idx)) continue;
+    used.add(idx);
+    svg += `<text class="axis-txt" x="${xC(idx).toFixed(1)}" y="${H - 6}" text-anchor="middle">u${records[idx].update}</text>`;
+  }
+  svg += `<line class="crosshair" id="perfChart_ch" x1="0" x2="0" y1="${M.t}" y2="${M.t + ih}" stroke="#fff" stroke-width="1" stroke-dasharray="3 3" style="display:none"/>`;
+  svg += `<rect x="${M.l}" y="${M.t}" width="${iw}" height="${ih}" fill="transparent" id="perfChart_hit" style="cursor:crosshair"/>`;
+  svg += `</svg>`;
+  box.innerHTML = svg;
+
+  const hit = $("perfChart_hit"), ch = $("perfChart_ch");
+  hit.onmousemove = (ev) => {
+    const rect = hit.getBoundingClientRect();
+    const rel = Math.max(0, Math.min(0.9999, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+    const idx = Math.floor(rel * n);
+    const r = records[idx];
+    const cx = xC(idx);
+    ch.setAttribute("x1", cx.toFixed(1));
+    ch.setAttribute("x2", cx.toFixed(1));
+    ch.style.display = "block";
+    const sum = (r.rollout_s || 0) + (r.opt_s || 0);
+    showTooltip(ev, `Update ${r.update}`, [
+      ["Rollout", `${fmtNum(r.rollout_s, 1)}s (${sum > 0 ? Math.round((r.rollout_s / sum) * 100) : 0}%)`, "#38bdf8"],
+      ["PPO Opt", `${fmtNum(r.opt_s, 1)}s (${sum > 0 ? Math.round((r.opt_s / sum) * 100) : 0}%)`, "#e5b84b"],
+      ["Total Update", `${fmtNum(sum, 1)}s`, "#94a3b8"],
+      ["Net Throughput", `${fmtNum(r.sps, 1)} steps/s`, "#34d399"],
+    ]);
+  };
+  hit.onmouseleave = () => { ch.style.display = "none"; hideTooltip(); };
+}
+
+function heatColor(val, maxVal) {
+  if (val == null || !isFinite(val)) return "rgba(35,45,66,0.35)";
+  const t = Math.max(0, Math.min(1, val / Math.max(maxVal, 1e-6)));
+  // Deep indigo -> cyan -> warm gold
+  const stops = [
+    [22, 30, 56],
+    [35, 118, 175],
+    [52, 211, 153],
+    [229, 184, 75],
+  ];
+  const seg = t * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(seg));
+  const f = seg - i;
+  const r = Math.round(stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f);
+  const g = Math.round(stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f);
+  const b = Math.round(stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f);
+  return `rgb(${r},${g},${b})`;
+}
+
+function renderPhaseMatrix(records) {
+  const host = $("phaseView");
+  if (!records.length) {
+    host.innerHTML = `<div class="empty">Waiting for phase entropy telemetry...</div>`;
+    return;
+  }
+  const presentPhases = ALL_PHASES.filter((p) => records.some((r) => r.phase_entropy && r.phase_entropy[p] != null));
+  if (!presentPhases.length) {
+    host.innerHTML = `<div class="empty">No per-phase entropy recorded in this run</div>`;
+    return;
+  }
+
+  if (state.tabs.phase === "cards") {
+    const latest = records[records.length - 1];
+    host.innerHTML = `<div class="phase-grid">` + presentPhases.map((p) => {
+      const isMicro = PHASES_MICRO.includes(p);
+      const vals = records.map((r) => (r.phase_entropy ? r.phase_entropy[p] : null));
+      const lastVal = [...vals].reverse().find((v) => v != null);
+      const lastCnt = latest.phase_counts ? (latest.phase_counts[p] || 0) : 0;
+      const color = isMicro ? "#fb7185" : "#38bdf8";
+      return `<div class="phase-card ${isMicro ? "micro" : "macro"}">
+        <div class="phase-top">
+          <span class="phase-name" title="${p}">${p}</span>
+          <span class="phase-val">${fmtNum(lastVal, 2)}</span>
+        </div>
+        <div class="phase-cnt">${isMicro ? "MICRO" : "MACRO"} · ${fmtInt(lastCnt)} steps</div>
+        ${sparkSvg(vals, color)}
+      </div>`;
+    }).join("") + `</div>`;
+    return;
+  }
+
+  // Heatmap view (downsample columns if > 48 updates)
+  const maxCols = 48;
+  const stride = Math.max(1, Math.ceil(records.length / maxCols));
+  const cols = [];
+  for (let i = 0; i < records.length; i += stride) cols.push(records[i]);
+  if (cols[cols.length - 1] !== records[records.length - 1]) cols.push(records[records.length - 1]);
+
+  let html = `<div class="heatmap-wrap"><table class="hm-table"><thead><tr><th>Phase</th>`;
+  cols.forEach((r, ci) => {
+    const show = ci === 0 || ci === cols.length - 1 || ci % Math.max(1, Math.floor(cols.length / 6)) === 0;
+    html += `<th style="text-align:center; padding:2px 0">${show ? "u" + r.update : ""}</th>`;
+  });
+  html += `<th style="text-align:right; padding-left:6px">Now</th></tr></thead><tbody>`;
+
+  presentPhases.forEach((p) => {
+    const isMicro = PHASES_MICRO.includes(p);
+    const pVals = cols.map((r) => (r.phase_entropy ? r.phase_entropy[p] : null)).filter((v) => v != null);
+    const maxV = Math.max(1.5, ...pVals);
+    const lastV = pVals.length ? pVals[pVals.length - 1] : null;
+    html += `<tr><th style="color:${isMicro ? "#fb7185" : "#cbd5e1"}">${p}</th>`;
+    cols.forEach((r) => {
+      const v = r.phase_entropy ? r.phase_entropy[p] : null;
+      const c = r.phase_counts ? (r.phase_counts[p] || 0) : 0;
+      html += `<td><div class="hm-cell" style="background:${heatColor(v, maxV)}" data-p="${p}" data-u="${r.update}" data-v="${v ?? ""}" data-c="${c}"></div></td>`;
+    });
+    html += `<td style="text-align:right; padding-left:6px; color:var(--gold)">${fmtNum(lastV, 2)}</td></tr>`;
+  });
+  html += `</tbody></table></div>`;
+  host.innerHTML = html;
+
+  host.querySelectorAll(".hm-cell").forEach((cell) => {
+    cell.onmousemove = (ev) => {
+      const v = cell.dataset.v === "" ? "—" : fmtNum(Number(cell.dataset.v), 3);
+      showTooltip(ev, `${cell.dataset.p} · Update ${cell.dataset.u}`, [
+        ["Phase Entropy", v, "#e5b84b"],
+        ["Decisions", fmtInt(Number(cell.dataset.c)), "#38bdf8"],
+      ]);
+    };
+    cell.onmouseleave = hideTooltip;
+  });
+}
+
+function renderBannerAndKpis(data) {
+  const recs = data.records || [];
+  const cfg = data.config || {};
+  const latest = recs[recs.length - 1] || {};
+  const prev = recs.length >= 2 ? recs[recs.length - 2] : null;
+
+  // Config badges
+  const autoMapLabel = (n) => (n <= 2 ? "DUEL" : (n <= 4 ? "TINY" : (n <= 6 ? "SMALL" : "STANDARD")));
+  const badges = [];
+  if (cfg.major_players) {
+    const mapLabel = cfg.map_size === "auto" ? autoMapLabel(cfg.major_players) : (cfg.map_size || "");
+    badges.push(`<span class="badge gold">${escHtml(cfg.major_players)}P ${escHtml(mapLabel)}</span>`);
+  }
+  if (data.num_params) badges.push(`<span class="badge cyan">${(data.num_params / 1e6).toFixed(2)}M params</span>`);
+  if (cfg.num_envs) badges.push(`<span class="badge">${escHtml(cfg.num_envs)} envs · ${escHtml(cfg.num_workers || "?")} workers</span>`);
+  if (cfg.max_turns) badges.push(`<span class="badge">max_turns=${escHtml(cfg.max_turns)}</span>`);
+  if (cfg.rollout_steps) badges.push(`<span class="badge">rollout=${escHtml(fmtK(cfg.rollout_steps))}</span>`);
+  if (cfg.pfsp_ratio != null) badges.push(`<span class="badge">PFSP ${Math.round(cfg.pfsp_ratio * 100)}%</span>`);
+  if (cfg.baseline_ratio != null) badges.push(`<span class="badge">${cfg.baseline_ratio > 0 ? `Base ${Math.round(cfg.baseline_ratio * 100)}%` : "Pure Self-Play"}</span>`);
+  if (cfg.gamma_turn) badges.push(`<span class="badge">γ=${escHtml(cfg.gamma_turn)}/${escHtml(cfg.gamma_short || "—")}</span>`);
+  const klStops = recs.filter((r) => r.kl_early_stopped).length;
+  badges.push(klStops > 0 ? `<span class="badge warn">${klStops} KL-STOPS</span>` : `<span class="badge ok">0 KL-STOPS</span>`);
+  $("configBadges").innerHTML = badges.join("");
+
+  // Progress & ETA
+  const curUpd = latest.update || 0;
+  let totalUpd = cfg.total_updates || Math.max(curUpd, 1);
+  if (cfg.lr_anneal_updates && cfg.lr_anneal_updates > totalUpd) totalUpd = cfg.lr_anneal_updates;
+  const pct = Math.min(100, Math.max(0, (curUpd / Math.max(totalUpd, 1)) * 100));
+  $("progressFill").style.width = `${pct.toFixed(1)}%`;
+  const trans = latest.learner_transitions || 0;
+  const estTotalTrans = (cfg.rollout_steps || 16384) * totalUpd;
+  $("progressText").textContent = `upd ${curUpd} / ${totalUpd} (${pct.toFixed(0)}%) · ${fmtK(trans)} / ${fmtK(estTotalTrans)} transitions`;
+
+  const recentSlice = recs.slice(-5);
+  const avgUpdSec = recentSlice.length
+    ? recentSlice.reduce((a, r) => a + (r.rollout_s || 0) + (r.opt_s || 0), 0) / recentSlice.length
+    : 0;
+  const remUpd = Math.max(0, totalUpd - curUpd);
+  $("etaMeta").textContent = remUpd > 0 && data.active
+    ? `~${fmtNum(avgUpdSec, 0)}s/upd · ETA ${fmtDur(remUpd * avgUpdSec)}`
+    : `Last update ${fmtAgo(data.mtime)}`;
+
+  // Latest eval
+  const evalRecs = recs.filter((r) => r.eval_vs_baseline);
+  const lastEvalRec = evalRecs.length ? evalRecs[evalRecs.length - 1] : null;
+  const ev = lastEvalRec ? lastEvalRec.eval_vs_baseline : null;
+  const evalEvery = cfg.eval_every != null ? Number(cfg.eval_every) : 15;
+  const nextEvalUpd = evalEvery > 0 ? Math.ceil((curUpd + 1) / evalEvery) * evalEvery : null;
+
+  const deltaHtml = (cur, prv, d = 3, invert = false) => {
+    if (cur == null || prv == null || !isFinite(cur) || !isFinite(prv)) return "";
+    const diff = cur - prv;
+    const good = invert ? diff <= 0 : diff >= 0;
+    const cls = Math.abs(diff) < 1e-6 ? "delta-flat" : (good ? "delta-up" : "delta-dn");
+    return `<span class="${cls}">${diff >= 0 ? "+" : ""}${diff.toFixed(d)}</span>`;
+  };
+
+  const klHealthy = (latest.approx_kl || 0) < 0.035;
+  const evHealthy = (latest.explained_var || 0) > 0.35;
+
+  const kpis = [
+    {
+      label: "Throughput",
+      badge: `${fmtNum(latest.rollout_s, 0)}s / ${fmtNum(latest.opt_s, 0)}s`,
+      val: `${fmtNum(latest.sps, 0)}/s`,
+      sub: `<span>env ${fmtK(latest.env_steps)}</span>${deltaHtml(latest.sps, prev?.sps, 0)}`,
+      spark: sparkSvg(recs.map((r) => r.sps), "#34d399"),
+    },
+    {
+      label: "Trust Region (KL)",
+      badge: klHealthy ? "HEALTHY" : "HIGH KL",
+      badgeCls: klHealthy ? "ok" : "warn",
+      val: fmtNum(latest.approx_kl, 4),
+      sub: `<span>clip ${fmtNum((latest.clipfrac || 0) * 100, 1)}%</span><span>pg ${fmtNum(latest.pg_loss, 4)}</span>`,
+      spark: sparkSvg(recs.map((r) => r.approx_kl), klHealthy ? "#38bdf8" : "#fb7185"),
+    },
+    {
+      label: "Critic (EV)",
+      badge: `vf ${fmtNum(latest.vf_loss, 3)}`,
+      badgeCls: evHealthy ? "ok" : "",
+      val: fmtNum(latest.explained_var, 3),
+      sub: `<span>PopArt ${fmtNum(latest.popart_mu, 2)} ± ${fmtNum(latest.popart_sigma, 3)}</span>`,
+      spark: sparkSvg(recs.map((r) => r.explained_var), "#a78bfa"),
+    },
+    {
+      label: "Exploration",
+      badge: `lr ${latest.lr != null ? latest.lr.toExponential(1) : "—"}`,
+      val: fmtNum(latest.entropy, 3),
+      sub: `${deltaHtml(latest.entropy, prev?.entropy, 3)}<span>unit ${latest.phase_counts ? Math.round(((latest.phase_counts.UnitAction || 0) / Math.max(1, Object.values(latest.phase_counts).reduce((a, b) => a + b, 0))) * 100) : "—"}%</span>`,
+      spark: sparkSvg(recs.map((r) => r.entropy), "#e5b84b"),
+    },
+    {
+      label: "Self-Play Games",
+      badge: `${fmtInt(latest.eps || 0)} recent`,
+      val: latest.eps ? `${fmtNum(latest.avg_turns, 0)}t` : "In-flight",
+      sub: latest.eps
+        ? `<span>score ${fmtNum(latest.avg_score, 0)}</span><span>cities ${fmtNum(latest.avg_cities, 2)}</span>`
+        : `<span>First games finishing soon</span>`,
+      spark: sparkSvg(recs.map((r) => r.avg_score), "#60a5fa"),
+    },
+    {
+      label: "Eval vs Prince",
+      badge: ev ? `upd ${lastEvalRec.update}` : (nextEvalUpd != null ? `next u${nextEvalUpd}` : "disabled"),
+      badgeCls: ev && ev.win_rate > 0 ? "ok" : "gold",
+      val: ev ? `${(ev.win_rate * 100).toFixed(0)}% WR` : (nextEvalUpd != null ? "Pending" : "Off"),
+      sub: ev
+        ? `<span>rank ${fmtNum(ev.avg_rank, 2)}</span><span>sr ${fmtNum(ev.score_ratio, 2)}</span><span>c ${fmtNum(ev.avg_cities_rl, 1)}v${fmtNum(ev.avg_cities_base, 1)}</span>`
+        : (nextEvalUpd != null ? `<span>${escHtml(cfg.eval_games || 4)}-game benchmark @ u${nextEvalUpd}</span>` : `<span>Periodic eval disabled (eval_every=0)</span>`),
+      spark: sparkSvg(evalRecs.map((r) => r.eval_vs_baseline.score_ratio), "#e5b84b"),
+    },
+  ];
+
+  $("kpiGrid").innerHTML = kpis.map((k) => `
+    <div class="kpi">
+      <div class="kpi-head">
+        <span>${k.label}</span>
+        ${k.badge ? `<span class="badge ${k.badgeCls || ""}">${k.badge}</span>` : ""}
+      </div>
+      <div class="kpi-val">${k.val}</div>
+      <div class="kpi-sub">${k.sub}</div>
+      ${k.spark || ""}
+    </div>
+  `).join("");
+}
+
+function findResumeSeams(recs) {
+  const seams = [];
+  for (let i = 1; i < recs.length; i++) {
+    if ((recs[i].update || 0) <= (recs[i - 1].update || 0)) {
+      seams.push({ idx: i, label: "resumed", color: "#f59e0b" });
+    }
+  }
+  return seams;
+}
+
+function alignCompare(primaryRecs, cmpRecs, extractor) {
+  if (!cmpRecs || !cmpRecs.length) return null;
+  const byUpd = new Map();
+  cmpRecs.forEach((r) => byUpd.set(r.update, r));
+  return primaryRecs.map((r) => {
+    const cr = byUpd.get(r.update);
+    return cr ? extractor(cr) : null;
+  });
+}
+
+function renderAllCharts() {
+  const data = state.runData;
+  if (!data) return;
+  const recs = data.records || [];
+  const cmp = state.compareData ? (state.compareData.records || []) : null;
+  const cmpTag = state.compareData ? ` (${state.compareData.name})` : "";
+  const xLabels = recs.map((r) => `u${r.update}`);
+  const seams = findResumeSeams(recs);
+
+  // 1. PPO Stability
+  if (state.tabs.ppo === "kl") {
+    const series = [
+      { id: "kl", label: "Approx KL", color: "#38bdf8", values: recs.map((r) => r.approx_kl), alertMask: recs.map((r) => !!r.kl_early_stopped), fmt: (v) => fmtNum(v, 4) },
+      { id: "clip", label: "Clip Frac", color: "#a78bfa", axis: "right", values: recs.map((r) => r.clipfrac), fmt: (v) => `${(v * 100).toFixed(1)}%` },
+    ];
+    if (cmp) {
+      series.push({ id: "cmp_kl", label: `KL${cmpTag}`, color: "#38bdf8", dashed: true, opacity: 0.55, values: alignCompare(recs, cmp, (r) => r.approx_kl), fmt: (v) => fmtNum(v, 4) });
+    }
+    const klTarget = (data.config && data.config.target_kl > 0) ? data.config.target_kl : 0.02;
+    renderLineChart("ppoChart", "ppoLegend", {
+      xLabels,
+      series,
+      yMin: 0,
+      y2Min: 0,
+      vLines: seams,
+      refLines: [{ value: klTarget, color: "#fb7185", label: `KL-STOP ${klTarget}`, includeInDomain: false }],
+      yFmt: (v) => fmtNum(v, 3),
+      y2Fmt: (v) => `${Math.round(v * 100)}%`,
+      tooltipTitle: (i) => `Update ${recs[i].update}${recs[i].kl_early_stopped ? " · [KL-STOP]" : ""}`,
+    });
+  } else {
+    const series = [
+      { id: "pg", label: "PG Loss", color: "#34d399", values: recs.map((r) => r.pg_loss), fmt: (v) => fmtNum(v, 4) },
+    ];
+    if (cmp) {
+      series.push({ id: "cmp_pg", label: `PG${cmpTag}`, color: "#34d399", dashed: true, opacity: 0.55, values: alignCompare(recs, cmp, (r) => r.pg_loss), fmt: (v) => fmtNum(v, 4) });
+    }
+    renderLineChart("ppoChart", "ppoLegend", {
+      xLabels,
+      series,
+      vLines: seams,
+      refLines: [{ value: 0, color: "#64748b", label: "0.0" }],
+      yFmt: (v) => fmtNum(v, 3),
+      tooltipTitle: (i) => `Update ${recs[i].update}`,
+    });
+  }
+
+  // 2. Critic & PopArt
+  if (state.tabs.critic === "ev") {
+    const series = [
+      { id: "ev", label: "Explained Var", color: "#34d399", values: recs.map((r) => r.explained_var), fmt: (v) => fmtNum(v, 3) },
+      { id: "vf", label: "VF Loss", color: "#fb7185", axis: "right", values: recs.map((r) => r.vf_loss), fmt: (v) => fmtNum(v, 4) },
+    ];
+    if (cmp) {
+      series.push({ id: "cmp_ev", label: `EV${cmpTag}`, color: "#34d399", dashed: true, opacity: 0.55, values: alignCompare(recs, cmp, (r) => r.explained_var), fmt: (v) => fmtNum(v, 3) });
+    }
+    renderLineChart("criticChart", "criticLegend", {
+      xLabels,
+      series,
+      y2Min: 0,
+      vLines: seams,
+      refLines: [{ value: 0, color: "#64748b", label: "EV = 0" }],
+      yFmt: (v) => fmtNum(v, 2),
+      y2Fmt: (v) => fmtNum(v, 2),
+      tooltipTitle: (i) => `Update ${recs[i].update}`,
+    });
+  } else {
+    const mu = recs.map((r) => r.popart_mu);
+    const sig = recs.map((r) => r.popart_sigma);
+    renderLineChart("criticChart", "criticLegend", {
+      xLabels,
+      series: [
+        {
+          id: "mu",
+          label: "PopArt μ (±σ band)",
+          color: "#a78bfa",
+          values: mu,
+          bandLow: mu.map((m, i) => (m != null && sig[i] != null ? m - sig[i] : null)),
+          bandHigh: mu.map((m, i) => (m != null && sig[i] != null ? m + sig[i] : null)),
+          fmt: (v) => fmtNum(v, 4),
+        },
+        { id: "sig", label: "PopArt σ", color: "#e5b84b", axis: "right", values: sig, fmt: (v) => fmtNum(v, 4) },
+      ],
+      vLines: seams,
+      yFmt: (v) => fmtNum(v, 2),
+      y2Fmt: (v) => fmtNum(v, 3),
+      tooltipTitle: (i) => `Update ${recs[i].update}`,
+    });
+  }
+
+  // 3. Eval vs Prince
+  if (state.tabs.eval === "eval") {
+    const evRecs = recs.filter((r) => r.eval_vs_baseline);
+    const evLabels = evRecs.map((r) => `u${r.update}`);
+    const evalEvery = data.config?.eval_every != null ? Number(data.config.eval_every) : 15;
+    const evalEmptyText = evalEvery > 0
+      ? `No eval checkpoints yet — next eval scheduled at update ${Math.ceil(((recs[recs.length - 1]?.update || 0) + 1) / evalEvery) * evalEvery}`
+      : "Periodic eval disabled (eval_every = 0)";
+    renderLineChart("evalChart", "evalLegend", {
+      xLabels: evLabels,
+      emptyText: evalEmptyText,
+      series: [
+        { id: "wr", label: "Win Rate %", color: "#34d399", dots: true, dotR: 4, values: evRecs.map((r) => (r.eval_vs_baseline.win_rate || 0) * 100), fmt: (v) => `${v.toFixed(1)}%` },
+        { id: "sr", label: "Score Ratio", color: "#e5b84b", axis: "right", dots: true, dotR: 3.5, values: evRecs.map((r) => r.eval_vs_baseline.score_ratio), fmt: (v) => fmtNum(v, 2) },
+        { id: "c_rl", label: "RL Cities", color: "#38bdf8", axis: "right", dots: true, dotR: 3, values: evRecs.map((r) => r.eval_vs_baseline.avg_cities_rl), fmt: (v) => fmtNum(v, 2) },
+      ],
+      yMin: 0,
+      yMax: 100,
+      y2Min: 0,
+      yFmt: (v) => `${Math.round(v)}%`,
+      y2Fmt: (v) => fmtNum(v, 1),
+      tooltipTitle: (i) => `Eval @ Update ${evRecs[i].update}`,
+      extraTooltip: (i) => {
+        const e = evRecs[i].eval_vs_baseline;
+        const out = [];
+        if (e.avg_rank != null) out.push(["Avg Rank", fmtNum(e.avg_rank, 2), "#a78bfa"]);
+        if (e.avg_cities_base != null) out.push(["Prince Cities", fmtNum(e.avg_cities_base, 2), "#94a3b8"]);
+        if (e.avg_turns != null) out.push(["Avg Turns", fmtNum(e.avg_turns, 1), "#94a3b8"]);
+        return out;
+      },
+    });
+  } else {
+    const bRecs = recs.filter((r) => r.league_base_wr != null);
+    renderLineChart("evalChart", "evalLegend", {
+      xLabels: bRecs.map((r) => `u${r.update}`),
+      emptyText: "Pure self-play run (baseline_ratio = 0.0, no in-league baseline seats)",
+      series: [
+        { id: "lwr", label: "League vs Base WR%", color: "#34d399", values: bRecs.map((r) => r.league_base_wr * 100), fmt: (v) => `${v.toFixed(1)}%` },
+        { id: "lsr", label: "Score Ratio", color: "#e5b84b", axis: "right", values: bRecs.map((r) => r.league_base_sr), fmt: (v) => fmtNum(v, 2) },
+      ],
+      yMin: 0,
+      yMax: 100,
+      yFmt: (v) => `${Math.round(v)}%`,
+      tooltipTitle: (i) => `Update ${bRecs[i].update}`,
+    });
+  }
+
+  // 4. Self-Play Episodes & Victory Mix
+  const epRecs = recs.filter((r) => (r.eps || 0) > 0);
+  const latestEp = epRecs.length ? epRecs[epRecs.length - 1] : null;
+  $("epSummaryTag").textContent = latestEp
+    ? `${latestEp.eps} recent games · avg ${fmtNum(latestEp.avg_turns, 0)}t · ${fmtNum(latestEp.avg_cities, 2)} cities`
+    : "Waiting for first full games to complete";
+  renderLineChart("epChart", "epLegend", {
+    xLabels: epRecs.map((r) => `u${r.update}`),
+    emptyText: "No completed self-play games yet — envs are still playing their first games",
+    series: [
+      { id: "score", label: "Avg Score", color: "#e5b84b", values: epRecs.map((r) => r.avg_score), fmt: (v) => fmtNum(v, 1) },
+      { id: "turns", label: "Avg Turns", color: "#38bdf8", values: epRecs.map((r) => r.avg_turns), fmt: (v) => fmtNum(v, 1) },
+      { id: "cities", label: "Avg Cities", color: "#34d399", axis: "right", values: epRecs.map((r) => r.avg_cities), fmt: (v) => fmtNum(v, 2) },
+    ],
+    yMin: 0,
+    y2Min: 0,
+    yFmt: (v) => fmtNum(v, 0),
+    y2Fmt: (v) => fmtNum(v, 1),
+    tooltipTitle: (i) => `Update ${epRecs[i].update} (${epRecs[i].eps} recent eps)`,
+  });
+
+  // Victory mix bar
+  const vic = latestEp?.victories || {};
+  const vicEntries = Object.entries(vic).sort((a, b) => b[1] - a[1]);
+  const vicTot = vicEntries.reduce((a, [, c]) => a + c, 0);
+  if (vicTot > 0) {
+    $("vicBreakdown").innerHTML = `
+      <div class="vic-bar">${vicEntries.map(([k, c]) => `<div class="vic-seg" style="width:${(c / vicTot) * 100}%; background:${VIC_COLORS[k] || "#64748b"}" title="${escHtml(k)}: ${escHtml(c)}"></div>`).join("")}</div>
+      <div class="vic-pills">${vicEntries.map(([k, c]) => `<span class="badge" style="border-color:${VIC_COLORS[k] || "#64748b"}55; color:${VIC_COLORS[k] || "#94a3b8"}">${escHtml(k.replace("VICTORY_", ""))}: ${escHtml(c)} (${Math.round((c / vicTot) * 100)}%)</span>`).join("")}</div>
+    `;
+  } else {
+    $("vicBreakdown").innerHTML = "";
+  }
+
+  // 5. Phase Matrix
+  renderPhaseMatrix(recs);
+
+  // 6. Decision Mix or Entropy+LR
+  if (state.tabs.mix === "mix") {
+    const shareRows = recs.map((r) => {
+      const pc = r.phase_counts || {};
+      const out = {
+        UnitAction: pc.UnitAction || 0,
+        DistrictAttack: pc.DistrictAttack || 0,
+        CityProduction: pc.CityProduction || 0,
+        Policy: pc.Policy || 0,
+        Diplomacy: pc.Diplomacy || 0,
+        ResearchCivic: (pc.Research || 0) + (pc.Civic || 0),
+        OtherMacro: 0,
+      };
+      Object.entries(pc).forEach(([k, v]) => {
+        if (!["UnitAction", "DistrictAttack", "CityProduction", "Policy", "Diplomacy", "Research", "Civic"].includes(k)) {
+          out.OtherMacro += v || 0;
+        }
+      });
+      return out;
+    });
+    renderStackedArea("mixChart", "mixLegend", xLabels, PHASE_SHARE_GROUPS, shareRows);
+  } else {
+    const series = [
+      { id: "ent", label: "Overall Entropy", color: "#e5b84b", values: recs.map((r) => r.entropy), fmt: (v) => fmtNum(v, 3) },
+      { id: "lr", label: "Learning Rate", color: "#38bdf8", axis: "right", values: recs.map((r) => r.lr), fmt: (v) => v.toExponential(2) },
+    ];
+    if (cmp) {
+      series.push({ id: "cmp_ent", label: `Ent${cmpTag}`, color: "#e5b84b", dashed: true, opacity: 0.55, values: alignCompare(recs, cmp, (r) => r.entropy), fmt: (v) => fmtNum(v, 3) });
+    }
+    renderLineChart("mixChart", "mixLegend", {
+      xLabels,
+      series,
+      yMin: 0,
+      y2Min: 0,
+      vLines: seams,
+      yFmt: (v) => fmtNum(v, 2),
+      y2Fmt: (v) => v.toExponential(1),
+      tooltipTitle: (i) => `Update ${recs[i].update}`,
+    });
+  }
+
+  // 7. Perf Bars
+  renderPerfBars(recs);
+
+  // 8. Replays / Checkpoints / Hyperparams
+  renderArtifacts(data);
+
+  // 9. Table
+  renderTable(recs);
+}
+
+function renderArtifacts(data) {
+  const host = $("artList");
+  if (state.tabs.art === "replays") {
+    const reps = data.replays || [];
+    const rootReps = data.root_replays || [];
+    if (!reps.length && !rootReps.length) {
+      host.innerHTML = `<div class="empty">No HTML replays yet — generated automatically at each eval checkpoint</div>`;
+      return;
+    }
+    const rowHtml = (r, tag) => `
+      <div class="item-row">
+        <div>
+          <strong style="color:var(--text)">${escHtml(r.name)}</strong>
+          <div style="color:var(--dim); font-size:10px">${escHtml(tag)} · ${escHtml(r.size_kb)} KB · ${escHtml(fmtAgo(r.mtime))}</div>
+        </div>
+        <div style="display:flex; gap:6px">
+          <button class="btn-sm js-open-replay" data-url="${escHtml(r.url)}" data-name="${escHtml(r.name)}">Watch</button>
+          <a class="btn-sm" href="${escHtml(r.url)}" target="_blank" rel="noopener" style="background:var(--bg); border-color:var(--border); color:var(--muted)">↗</a>
+        </div>
+      </div>`;
+    let out = reps.map((r) => rowHtml(r, r.update != null ? `Update ${r.update}` : data.name)).join("");
+    if (rootReps.length) {
+      out += `<div style="color:var(--dim); font-size:10px; text-transform:uppercase; letter-spacing:0.06em; margin:8px 0 6px">Shared Replays</div>`;
+      out += rootReps.map((r) => rowHtml(r, "Archive")).join("");
+    }
+    host.innerHTML = out;
+    host.querySelectorAll(".js-open-replay").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openReplay(btn.dataset.url || "", btn.dataset.name || "");
+      });
+    });
+  } else if (state.tabs.art === "ckpts") {
+    const ck = data.checkpoints || [];
+    if (!ck.length) { host.innerHTML = `<div class="empty">No checkpoints saved yet</div>`; return; }
+    host.innerHTML = ck.map((c) => `
+      <div class="item-row">
+        <div>
+          <strong style="color:${c.is_best ? "var(--gold)" : "var(--text)"}">${escHtml(c.name)}</strong>
+          <div style="color:var(--dim); font-size:10px">${escHtml(c.size_mb)} MB · ${escHtml(fmtAgo(c.mtime))}</div>
+        </div>
+        ${c.is_best ? `<span class="badge gold">BEST</span>` : `<span class="badge">u${escHtml(c.update ?? "?")}</span>`}
+      </div>
+    `).join("");
+  } else {
+    const cfg = data.config || {};
+    const keys = Object.keys(cfg).sort();
+    if (!keys.length) { host.innerHTML = `<div class="empty">Config loads once run metadata is written</div>`; return; }
+    host.innerHTML = `<div class="badges">` + keys.map((k) => `<span class="badge"><span style="color:var(--dim)">${escHtml(k)}=</span>${escHtml(JSON.stringify(cfg[k]))}</span>`).join("") + `</div>`;
+  }
+}
+
+function renderTable(recs) {
+  $("tableCount").textContent = `${recs.length} updates`;
+  const tbody = $("updatesTable").querySelector("tbody");
+  const rows = [...recs].reverse().map((r) => {
+    const ev = r.eval_vs_baseline;
+    const cls = ev ? "has-eval" : (r.kl_early_stopped ? "kl-stop" : "");
+    const note = ev
+      ? `<span class="badge gold">EVAL ${(ev.win_rate * 100).toFixed(0)}% · rk ${fmtNum(ev.avg_rank, 2)} · sr ${fmtNum(ev.score_ratio, 2)}</span>`
+      : (r.kl_early_stopped ? `<span class="badge warn">KL-STOP</span>` : "");
+    return `<tr class="${cls}">
+      <td><strong>u${r.update}</strong></td>
+      <td>${fmtK(r.learner_transitions)}</td>
+      <td>${fmtNum(r.sps, 0)}/s</td>
+      <td>${fmtNum(r.rollout_s, 1)}s</td>
+      <td>${fmtNum(r.opt_s, 1)}s</td>
+      <td>${r.lr != null ? r.lr.toExponential(1) : "—"}</td>
+      <td>${fmtNum(r.pg_loss, 4)}</td>
+      <td>${fmtNum(r.vf_loss, 4)}</td>
+      <td style="color:${(r.explained_var || 0) >= 0.35 ? "var(--emerald)" : "var(--muted)"}">${fmtNum(r.explained_var, 3)}</td>
+      <td>${fmtNum(r.popart_sigma, 3)}</td>
+      <td>${fmtNum(r.entropy, 3)}</td>
+      <td style="color:${(r.approx_kl || 0) >= 0.04 ? "var(--coral)" : "var(--cyan)"}">${fmtNum(r.approx_kl, 4)}</td>
+      <td>${fmtNum((r.clipfrac || 0) * 100, 1)}%</td>
+      <td>${r.eps ?? "—"}</td>
+      <td>${r.avg_turns != null ? fmtNum(r.avg_turns, 0) : "—"}</td>
+      <td>${r.avg_cities != null ? fmtNum(r.avg_cities, 2) : "—"}</td>
+      <td>${note}</td>
+    </tr>`;
+  });
+  tbody.innerHTML = rows.join("");
+}
+
+window.openReplay = (url, name) => {
+  $("modalTitle").textContent = `Replay · ${name}`;
+  $("modalOpenTab").href = url;
+  $("modalFrame").src = url;
+  $("replayModal").classList.add("open");
+};
+function closeModal() {
+  $("replayModal").classList.remove("open");
+  $("modalFrame").src = "about:blank";
+}
+$("modalClose").onclick = closeModal;
+$("replayModal").onclick = (e) => { if (e.target === $("replayModal")) closeModal(); };
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+const STATIC_MODE = window.RECIV_STATIC === true;
+let STATIC_META = window.RECIV_STATIC_META || null;
+
+async function fetchJson(url) {
+  const busted = STATIC_MODE ? `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}` : url;
+  const res = await fetch(busted, { cache: "no-store" });
+  if (!res.ok) throw new Error(`${res.status}`);
+  return res.json();
+}
+
+function apiRunsUrl() {
+  return STATIC_MODE ? "./data/runs.json" : "/api/runs";
+}
+
+function apiRunUrl(name) {
+  return STATIC_MODE
+    ? `./data/runs/${encodeURIComponent(name)}.json`
+    : `/api/run/${encodeURIComponent(name)}`;
+}
+
+async function refreshGpu() {
+  if (STATIC_MODE) {
+    $("gpuPill").style.display = "none";
+    return;
+  }
+  try {
+    const g = await fetchJson("/api/gpu");
+    state.gpu = g;
+    const pill = $("gpuPill");
+    if (g && g.name) {
+      const shortName = g.name.replace(/^NVIDIA GeForce /i, "");
+      const vram = g.mem_used_mb != null && g.mem_total_mb != null
+        ? `${(g.mem_used_mb / 1024).toFixed(1)}/${(g.mem_total_mb / 1024).toFixed(0)}GB`
+        : "";
+      pill.style.display = "inline-flex";
+      pill.innerHTML = `<strong>${escHtml(shortName)}</strong> · ${Math.round(g.util_gpu || 0)}% · ${escHtml(vram)} · ${Math.round(g.temp_c || 0)}°C · ${Math.round(g.power_w || 0)}W`;
+    } else {
+      pill.style.display = "none";
+    }
+  } catch {}
+}
+
+async function refreshAll() {
+  try {
+    if (STATIC_MODE) {
+      try {
+        STATIC_META = await fetchJson("./data/meta.json");
+      } catch (_) {}
+    }
+    const runs = await fetchJson(apiRunsUrl());
+    state.runs = runs;
+    const runSel = $("runSelect");
+    const cmpSel = $("compareSelect");
+    const prevRun = state.runName;
+    const prevCmp = state.compareName;
+
+    if (!state.runName || !runs.some((r) => r.name === state.runName)) {
+      state.runName = runs.length ? runs[0].name : null;
+    }
+
+    runSel.innerHTML = runs.map((r) =>
+      `<option value="${escHtml(r.name)}">${!STATIC_MODE && r.active ? "● " : ""}${escHtml(r.name)} (u${escHtml(r.latest_update ?? 0)}${r.planned_updates ? "/" + escHtml(r.planned_updates) : ""})</option>`
+    ).join("");
+    if (state.runName) runSel.value = state.runName;
+
+    cmpSel.innerHTML = `<option value="">None</option>` + runs
+      .filter((r) => r.name !== state.runName)
+      .map((r) => `<option value="${escHtml(r.name)}">${escHtml(r.name)} (u${escHtml(r.latest_update ?? 0)})</option>`)
+      .join("");
+    cmpSel.value = prevCmp && prevCmp !== state.runName ? prevCmp : "";
+    state.compareName = cmpSel.value;
+
+    if (state.runName) {
+      state.runData = await fetchJson(apiRunUrl(state.runName));
+      state.compareData = state.compareName
+        ? await fetchJson(apiRunUrl(state.compareName))
+        : null;
+
+      if (STATIC_MODE) {
+        $("liveDot").className = "dot live";
+        const pub = STATIC_META && STATIC_META.published_at ? STATIC_META.published_at : fmtAgo(state.runData.mtime);
+        $("statusText").textContent = `PUBLIC SNAPSHOT · ${pub}`;
+      } else {
+        $("liveDot").className = "dot" + (state.runData.active ? " live" : "");
+        $("statusText").textContent = state.runData.active
+          ? `LIVE · updated ${fmtAgo(state.runData.mtime)}`
+          : `IDLE · ${fmtAgo(state.runData.mtime)}`;
+      }
+
+      renderBannerAndKpis(state.runData);
+      renderAllCharts();
+    } else {
+      $("statusText").textContent = "No runs found";
+    }
+  } catch (err) {
+    $("statusText").textContent = `Error: ${err.message}`;
+  }
+}
+
+$("runSelect").onchange = async (e) => {
+  state.runName = e.target.value;
+  await refreshAll();
+};
+$("compareSelect").onchange = async (e) => {
+  state.compareName = e.target.value;
+  await refreshAll();
+};
+$("refreshBtn").onclick = () => { refreshAll(); refreshGpu(); };
+$("autoBtn").onclick = () => {
+  state.autoRefresh = !state.autoRefresh;
+  $("autoBtn").classList.toggle("active", state.autoRefresh);
+  $("autoBtn").textContent = state.autoRefresh ? (STATIC_MODE ? "Auto 60s" : "Auto 5s") : "Paused";
+};
+if (STATIC_MODE) {
+  $("autoBtn").textContent = "Auto 60s";
+}
+
+function wireTabs(containerId, tabKey) {
+  $(containerId).querySelectorAll(".tab").forEach((btn) => {
+    btn.onclick = () => {
+      $(containerId).querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.tabs[tabKey] = btn.dataset.mode;
+      renderAllCharts();
+    };
+  });
+}
+wireTabs("ppoTabs", "ppo");
+wireTabs("criticTabs", "critic");
+wireTabs("evalTabs", "eval");
+wireTabs("phaseTabs", "phase");
+wireTabs("mixTabs", "mix");
+wireTabs("artTabs", "art");
+
+window.addEventListener("resize", () => {
+  clearTimeout(window._rT);
+  window._rT = setTimeout(renderAllCharts, 120);
+});
+
+refreshAll();
+refreshGpu();
+setInterval(
+  () => { if (state.autoRefresh) { refreshAll(); refreshGpu(); } },
+  STATIC_MODE ? 60000 : 5000,
+);
+</script>
+</body>
+</html>
